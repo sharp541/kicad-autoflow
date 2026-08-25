@@ -7,10 +7,25 @@ KiCad through the official language-neutral IPC API.
 ## Current status
 
 The repository contains a valid executable-plugin skeleton and a read-only
-**Analyze board** action. The Rust binary connects to the open board and reports object
-counts; it intentionally does not modify the board yet. Automatic routing, GND zone
-creation, and stitching-via placement are tracked as staged work in
+**Analyze board** action. The Rust binary connects to the open board, builds an immutable
+routing snapshot, reports actionable completeness diagnostics, saves an isolated temporary
+copy through IPC, and runs KiCad's own DRC engine against that copy. It intentionally does
+not modify or save the open board. Automatic routing, GND zone creation, and stitching-via
+placement are tracked as staged work in
 [`docs/architecture.md`](docs/architecture.md).
+
+The KiCad 10 preflight currently reads enabled copper layers, nets and effective net-class
+defaults, footprints, pads, tracks, arc tracks, vias, zones, and board graphics. Pad copper
+geometry comes from KiCad's polygon calculation rather than from footprint-relative pad
+coordinates. Routing stays blocked when required geometry is incomplete. In particular,
+KiCad 10 IPC does not expose complete board/custom design rules, and `kicad-ipc-rs` 0.5.1
+does not expose full zone/rule-area geometry through its public read model. These limitations
+are reported explicitly rather than treated as safe defaults.
+
+The DRC baseline uses the `kicad-cli` binary resolved by the running KiCad instance. Zones
+are refilled only in the temporary copy, and JSON results retain regular violations,
+unconnected items, schematic-parity findings, exclusions, and ignored checks. A clean DRC
+baseline does not by itself make an incomplete routing snapshot safe to modify.
 
 ## Requirements
 

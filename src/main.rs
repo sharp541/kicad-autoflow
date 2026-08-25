@@ -1,7 +1,9 @@
 //! `KiCad` executable-plugin entry point.
 
-use kicad_autoflow::summary::BoardSummary;
 use kicad_ipc_rs::KiCadClient;
+
+mod drc_adapter;
+mod ipc_adapter;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
@@ -11,7 +13,7 @@ async fn main() {
     }
 }
 
-async fn run() -> Result<(), kicad_ipc_rs::KiCadError> {
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let client = KiCadClient::connect().await?;
 
     if !client.has_open_board().await? {
@@ -19,14 +21,14 @@ async fn run() -> Result<(), kicad_ipc_rs::KiCadError> {
         return Ok(());
     }
 
-    let nets = client.get_nets().await?;
-    let item_buckets = client.get_all_pcb_items_raw().await?;
-    let buckets = item_buckets.iter().map(|(object_type, items)| {
-        let name = KiCadClient::pcb_object_type_name(object_type.code).unwrap_or("UNKNOWN");
-        (name, items.len())
-    });
-    let summary = BoardSummary::from_type_buckets(nets.len(), buckets);
+    let snapshot = ipc_adapter::read_board_snapshot(&client).await?;
+    let report = snapshot.preflight();
 
-    println!("{summary}");
+    println!("{report}");
+    println!();
+
+    let drc_report = drc_adapter::run_current_board_drc(&client).await?;
+    println!("{drc_report}");
+    println!("DRC ran on a temporary board copy; the open board was not saved or changed.");
     Ok(())
 }

@@ -10,7 +10,7 @@
     {
       "identifier": "analyze-board",
       "name": "KiCad Autoflow: Analyze board",
-      "description": "Read-only preflight summary of the active PCB",
+      "description": "Read-only preflight and temporary-copy DRC of the active PCB",
       "show-button": true,
       "scopes": ["pcb"],
       "entrypoint": "kicad-autoflow"

@@ -36,6 +36,28 @@ The library crate owns coordinates, obstacles, connectivity goals, costs, propos
 and diagnostics. The binary crate owns the `kicad-ipc-rs` adapter, unit conversion,
 snapshot extraction, process output, and board mutations.
 
+## KiCad 10 preflight boundary
+
+The read-only adapter constructs a domain `BoardSnapshot` from routing-relevant IPC item
+types only. It obtains exact pad polygons from KiCad for every enabled copper layer and
+retains integer-nanometre track, arc, via, zone, board-graphic, and bounding-box data.
+Queries and snapshot ordering are deterministic.
+
+Preflight fails closed when the available data cannot justify routing. Stable diagnostic
+codes identify missing item geometry, unresolved net-class dimensions, rule areas, zones,
+unclassified footprint child graphics, and unknown item types. KiCad 10 does not expose
+complete board or custom design rules through IPC, so safe auto-apply remains blocked until
+proposal geometry can be planned conservatively. A bounding box is useful for a conservative
+report but is not represented as exact via, zone, or keepout geometry.
+
+The binary adapter also implements an independent DRC acceptance path. It asks KiCad for the
+matching `kicad-cli` executable, creates a project-aware copy of the active board through IPC,
+refills zones and runs DRC on that copy, parses all three JSON finding sections, and deletes
+the temporary workspace. Exit code 5 means findings remain and is not treated as a process
+failure. The original board is neither changed nor saved. This currently establishes a board
+baseline; the same gate will be reused after a future proposal is applied to a disposable
+copy and again after an accepted live-board commit.
+
 ## Routing strategy
 
 The first router will handle selected two-terminal nets on one copper layer:
