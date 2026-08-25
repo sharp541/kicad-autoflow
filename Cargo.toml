@@ -1,0 +1,18 @@
+[package]
+name = "kicad-autoflow"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Conservative routing and ground-treatment assistance for KiCad"
+publish = false
+
+[dependencies]
+kicad-ipc-rs = "=0.5.1"
+tokio = { version = "1.48", features = ["macros", "rt"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"

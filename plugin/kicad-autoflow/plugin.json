@@ -1,0 +1,19 @@
+{
+  "$schema": "https://go.kicad.org/api/schemas/v1",
+  "identifier": "kicad-autoflow",
+  "name": "KiCad Autoflow",
+  "description": "Assisted PCB trace routing and ground treatment",
+  "runtime": {
+    "type": "exec"
+  },
+  "actions": [
+    {
+      "identifier": "analyze-board",
+      "name": "KiCad Autoflow: Analyze board",
+      "description": "Read-only preflight summary of the active PCB",
+      "show-button": true,
+      "scopes": ["pcb"],
+      "entrypoint": "kicad-autoflow"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+target/
+.tooling/
+plugin/kicad-autoflow/kicad-autoflow
+__pycache__/
+*.py[cod]
+*.kicad-bak
+*-backups/
