@@ -14,6 +14,44 @@ use kicad_ipc_rs::{
     PcbTrack, PcbVia, PcbZone, PcbZoneType, PolygonWithHolesNm, Vector2Nm,
 };
 
+/// Uses `KiCad`'s hit tester to verify planner endpoint coordinates against source pads.
+pub async fn verify_planner_pad_points(
+    client: &KiCadClient,
+    snapshot: &BoardSnapshot,
+) -> Result<Vec<String>, KiCadError> {
+    let mut misses = Vec::new();
+    for pad in &snapshot.pads {
+        let Some(id) = &pad.id else { continue };
+        for shape in &pad.shapes {
+            let Some(point) = kicad_autoflow::planner::pad_connection_point(pad, shape.layer_id)
+            else {
+                continue;
+            };
+            let result = client
+                .hit_test_item(
+                    id.clone(),
+                    Vector2Nm {
+                        x_nm: point.x,
+                        y_nm: point.y,
+                    },
+                    1,
+                )
+                .await?;
+            if result != kicad_ipc_rs::ItemHitTestResult::Hit {
+                misses.push(format!(
+                    "pad {} net={} layer={} point=({}, {}) result={result:?}",
+                    pad.number,
+                    pad.net_name.as_deref().unwrap_or(""),
+                    shape.layer_id,
+                    point.x,
+                    point.y
+                ));
+            }
+        }
+    }
+    Ok(misses)
+}
+
 /// Reads only routing-relevant item types, avoiding unrelated or unsupported PCB types.
 pub async fn read_board_snapshot(client: &KiCadClient) -> Result<BoardSnapshot, KiCadError> {
     let version = client.get_version().await?;
@@ -84,9 +122,12 @@ fn add_items(
                 .footprints
                 .push(map_footprint(footprint, bounds_by_id)),
             PcbItem::Pad(pad) => {
-                snapshot
-                    .pads
-                    .push(map_pad(pad, bounds_by_id, &mut pad_shapes_by_id));
+                snapshot.pads.push(map_pad(
+                    pad,
+                    bounds_by_id,
+                    &mut pad_shapes_by_id,
+                    padstack_layers_by_id,
+                ));
             }
             PcbItem::Track(track) => snapshot.tracks.push(map_track(track)),
             PcbItem::Arc(track) => snapshot.arc_tracks.push(map_arc(track)),
@@ -305,12 +346,18 @@ fn map_pad(
     pad: PcbPad,
     bounds_by_id: &BTreeMap<String, BoundsNm>,
     pad_shapes_by_id: &mut BTreeMap<String, Vec<PadLayerShape>>,
+    padstack_layers_by_id: &BTreeMap<String, Vec<i32>>,
 ) -> PadSnapshot {
-    let shapes = pad
+    let mut shapes = pad
         .id
         .as_ref()
         .and_then(|id| pad_shapes_by_id.remove(id))
         .unwrap_or_default();
+    if let Some(present_layers) = pad.id.as_ref().and_then(|id| padstack_layers_by_id.get(id)) {
+        retain_present_pad_layers(&mut shapes, present_layers);
+    } else {
+        shapes.clear();
+    }
     PadSnapshot {
         bounds: bounds_for(pad.id.as_deref(), bounds_by_id),
         id: pad.id,
@@ -326,6 +373,10 @@ fn map_pad(
         locked: pad.locked.is_locked(),
         shapes,
     }
+}
+
+fn retain_present_pad_layers(shapes: &mut Vec<PadLayerShape>, present_layers: &[i32]) {
+    shapes.retain(|shape| present_layers.contains(&shape.layer_id));
 }
 
 fn map_track(track: PcbTrack) -> TrackSnapshot {
@@ -563,7 +614,10 @@ fn sort_snapshot(snapshot: &mut BoardSnapshot) {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_copper_layer_id, map_copper_layers, routing_item_type_codes};
+    use super::{
+        is_copper_layer_id, map_copper_layers, retain_present_pad_layers, routing_item_type_codes,
+    };
+    use kicad_autoflow::preflight::{PadLayerShape, Polygon};
     use kicad_ipc_rs::{BoardEnabledLayers, BoardLayerInfo, BoardStackup};
 
     #[test]
@@ -622,5 +676,30 @@ mod tests {
         assert_eq!(layers.len(), 2);
         assert_eq!(layers[0].name, "F.Cu");
         assert_eq!(layers[1].name, "B.Cu");
+    }
+
+    #[test]
+    fn pad_shapes_are_retained_only_on_actual_padstack_layers() {
+        let mut shapes = vec![
+            PadLayerShape {
+                layer_id: 3,
+                polygon: Polygon {
+                    outline: None,
+                    holes: Vec::new(),
+                },
+            },
+            PadLayerShape {
+                layer_id: 34,
+                polygon: Polygon {
+                    outline: None,
+                    holes: Vec::new(),
+                },
+            },
+        ];
+
+        retain_present_pad_layers(&mut shapes, &[34]);
+
+        assert_eq!(shapes.len(), 1);
+        assert_eq!(shapes[0].layer_id, 34);
     }
 }

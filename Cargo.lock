@@ -65,6 +65,8 @@ name = "kicad-autoflow"
 version = "0.1.0"
 dependencies = [
  "kicad-ipc-rs",
+ "prost",
+ "prost-types",
  "serde_json",
  "tokio",
 ]

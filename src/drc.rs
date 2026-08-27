@@ -80,6 +80,34 @@ pub struct DrcReport {
     pub ignored_checks: Vec<IgnoredDrcCheck>,
 }
 
+/// Acceptance comparison between the untouched board and a staged route candidate.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DrcComparison {
+    pub baseline_unconnected: usize,
+    pub candidate_unconnected: usize,
+    pub new_active_findings: usize,
+}
+
+impl DrcComparison {
+    #[must_use]
+    pub fn accepted(&self) -> bool {
+        self.candidate_unconnected < self.baseline_unconnected && self.new_active_findings == 0
+    }
+}
+
+impl Display for DrcComparison {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "KiCad Autoflow DRC comparison\n  unconnected: {} -> {}\n  new active findings: {}\n  acceptance: {}",
+            self.baseline_unconnected,
+            self.candidate_unconnected,
+            self.new_active_findings,
+            if self.accepted() { "PASS" } else { "FAIL" }
+        )
+    }
+}
+
 impl DrcReport {
     /// Constructs a report in a stable order independent of `KiCad`'s output ordering.
     #[must_use]
@@ -132,6 +160,49 @@ impl DrcReport {
     pub fn has_active_findings(&self) -> bool {
         self.findings.iter().any(|finding| !finding.excluded)
     }
+
+    #[must_use]
+    pub fn compare_candidate(&self, candidate: &Self) -> DrcComparison {
+        let new_active_findings = self.new_active_findings(candidate).len();
+        DrcComparison {
+            baseline_unconnected: self.category_count(DrcCategory::Unconnected),
+            candidate_unconnected: candidate.category_count(DrcCategory::Unconnected),
+            new_active_findings,
+        }
+    }
+
+    #[must_use]
+    pub fn new_active_findings<'a>(&self, candidate: &'a Self) -> Vec<&'a DrcFinding> {
+        let baseline_active = self
+            .findings
+            .iter()
+            .filter(|finding| !finding.excluded)
+            .map(finding_key)
+            .collect::<Vec<_>>();
+        candidate
+            .findings
+            .iter()
+            .filter(|finding| {
+                !finding.excluded
+                    && finding.category != DrcCategory::Unconnected
+                    && !baseline_active.contains(&finding_key(finding))
+            })
+            .collect()
+    }
+}
+
+fn finding_key(finding: &DrcFinding) -> (DrcCategory, &str, &str, DrcSeverity, Vec<&str>) {
+    (
+        finding.category,
+        finding.finding_type.as_str(),
+        finding.description.as_str(),
+        finding.severity,
+        finding
+            .items
+            .iter()
+            .map(|item| item.uuid.as_str())
+            .collect(),
+    )
 }
 
 impl Display for DrcReport {
@@ -274,5 +345,47 @@ mod tests {
                 .to_string()
                 .contains("No DRC findings were reported.")
         );
+    }
+
+    #[test]
+    fn candidate_passes_only_when_connections_improve_without_new_findings() {
+        let baseline = DrcReport::new(
+            "10.0.5".to_string(),
+            "mm".to_string(),
+            vec![
+                finding(DrcCategory::Unconnected, DrcSeverity::Error, false),
+                finding(DrcCategory::Unconnected, DrcSeverity::Error, false),
+            ],
+            Vec::new(),
+        );
+        let candidate = DrcReport::new(
+            "10.0.5".to_string(),
+            "mm".to_string(),
+            vec![finding(DrcCategory::Unconnected, DrcSeverity::Error, false)],
+            Vec::new(),
+        );
+        let comparison = baseline.compare_candidate(&candidate);
+        assert!(comparison.accepted());
+        assert_eq!(comparison.baseline_unconnected, 2);
+        assert_eq!(comparison.candidate_unconnected, 1);
+    }
+
+    #[test]
+    fn candidate_rejects_a_new_non_connectivity_finding() {
+        let baseline = DrcReport::new(
+            "10.0.5".to_string(),
+            "mm".to_string(),
+            vec![finding(DrcCategory::Unconnected, DrcSeverity::Error, false)],
+            Vec::new(),
+        );
+        let candidate = DrcReport::new(
+            "10.0.5".to_string(),
+            "mm".to_string(),
+            vec![finding(DrcCategory::Violation, DrcSeverity::Error, false)],
+            Vec::new(),
+        );
+        let comparison = baseline.compare_candidate(&candidate);
+        assert!(!comparison.accepted());
+        assert_eq!(comparison.new_active_findings, 1);
     }
 }

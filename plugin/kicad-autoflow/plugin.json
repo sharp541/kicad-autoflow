@@ -14,6 +14,14 @@
       "show-button": true,
       "scopes": ["pcb"],
       "entrypoint": "kicad-autoflow"
+    },
+    {
+      "identifier": "route-simple-nets",
+      "name": "KiCad Autoflow: Route supported nets",
+      "description": "Plan deterministic single-layer routing trees, DRC-check, and apply them as one Undo step; does not save",
+      "show-button": true,
+      "scopes": ["pcb"],
+      "entrypoint": "kicad-autoflow-apply"
     }
   ]
 }

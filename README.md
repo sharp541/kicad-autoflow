@@ -6,12 +6,12 @@ KiCad through the official language-neutral IPC API.
 
 ## Current status
 
-The repository contains a valid executable-plugin skeleton and a read-only
-**Analyze board** action. The Rust binary connects to the open board, builds an immutable
-routing snapshot, reports actionable completeness diagnostics, saves an isolated temporary
-copy through IPC, and runs KiCad's own DRC engine against that copy. It intentionally does
-not modify or save the open board. Automatic routing, GND zone creation, and stitching-via
-placement are tracked as staged work in
+The repository contains a read-only **Analyze board** action and an initial
+**Route supported nets** action. The planner deterministically proposes single-layer routing
+trees for nets whose pads share a copper layer, stages them inside a KiCad commit, runs KiCad DRC against a temporary copy, drops
+the validation commit, and applies an accepted proposal as one Undo step. It never saves the
+open board. Multi-pad routing, vias, GND zone creation, and stitching-via placement remain
+staged work in
 [`docs/architecture.md`](docs/architecture.md).
 
 The KiCad 10 preflight currently reads enabled copper layers, nets and effective net-class

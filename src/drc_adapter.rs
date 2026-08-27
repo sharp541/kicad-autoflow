@@ -95,6 +95,14 @@ impl From<serde_json::Error> for DrcError {
 /// The open document is never saved or mutated. Zone refill, the DRC report, and any
 /// project copy created by `KiCad` exist only in the temporary workspace.
 pub async fn run_current_board_drc(client: &KiCadClient) -> Result<DrcReport, DrcError> {
+    run_current_board_drc_with_items(client, "").await
+}
+
+/// Saves the active board, inserts candidate items only in the isolated copy, and runs DRC.
+pub async fn run_current_board_drc_with_items(
+    client: &KiCadClient,
+    board_items: &str,
+) -> Result<DrcReport, DrcError> {
     let documents = client.get_open_documents(DocumentType::Pcb).await?;
     let [document] = documents.as_slice() else {
         return Err(DrcError::AmbiguousBoardDocuments(documents.len()));
@@ -113,6 +121,9 @@ pub async fn run_current_board_drc(client: &KiCadClient) -> Result<DrcReport, Dr
     client
         .save_copy_of_document(path_string(&board_path)?, false, true)
         .await?;
+    if !board_items.is_empty() {
+        insert_board_items(&board_path, board_items)?;
+    }
 
     let output = Command::new(cli_path)
         .args(drc_arguments(&board_path, &report_path))
@@ -128,6 +139,23 @@ pub async fn run_current_board_drc(client: &KiCadClient) -> Result<DrcReport, Dr
         source,
     })?;
     parse_drc_report(&bytes)
+}
+
+fn insert_board_items(board_path: &Path, board_items: &str) -> Result<(), DrcError> {
+    let mut board = fs::read_to_string(board_path).map_err(|source| DrcError::Io {
+        operation: "failed to read temporary KiCad board",
+        source,
+    })?;
+    let Some(final_close) = board.rfind(')') else {
+        return Err(DrcError::InvalidReport(
+            "temporary KiCad board has no closing expression".to_string(),
+        ));
+    };
+    board.insert_str(final_close, board_items);
+    fs::write(board_path, board).map_err(|source| DrcError::Io {
+        operation: "failed to write routing candidate to temporary KiCad board",
+        source,
+    })
 }
 
 fn drc_arguments(board_path: &Path, report_path: &Path) -> Vec<OsString> {

@@ -3,14 +3,14 @@
 use std::fmt::{Display, Write as _};
 
 /// Integer-nanometre point copied from a `KiCad` API response.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct PointNm {
     pub x: i64,
     pub y: i64,
 }
 
 /// Axis-aligned item bounds in integer nanometres.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct BoundsNm {
     pub x: i64,
     pub y: i64,

@@ -4,5 +4,7 @@
 //! only depend on the values exposed by this crate.
 
 pub mod drc;
+pub mod planner;
 pub mod preflight;
+pub mod router;
 pub mod summary;
